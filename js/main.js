@@ -1,6 +1,7 @@
 import * as T from '../vendor/three/three.module.js';
 import { DROP_NEAR, PRESENTS, SPEED, clamp, createRound, createTilt, drop, step } from './logic.js';
 import { INK, glowTexture, inkedInstances, snowToon } from './toon.js';
+import { canFullscreen, isFullscreen, toggleFullscreen } from './fullscreen.js';
 import * as models from './models.js';
 import * as sound from './sound.js';
 
@@ -10,14 +11,14 @@ const body = document.body;
 const german = navigator.language?.toLowerCase().startsWith('de');
 const text = german ? {
   title: 'Santa fliegt!', start: 'Los!', space: 'Leertaste', paused: 'Pause', resume: 'Weiter',
-  party: 'Hurra!', next: 'Nochmal', drop: 'Geschenk abwerfen', mute: 'Ton aus', pause: 'Pause',
+  party: 'Hurra!', next: 'Nochmal', drop: 'Geschenk abwerfen', mute: 'Ton aus', fullscreen: 'Vollbild', pause: 'Pause',
   how: 'Kippe das Gerät oder drücke die Pfeiltasten links und rechts. Drücke die Leertaste oder den Knopf, um ein Geschenk abzuwerfen.',
   near: 'Ein Haus! Jetzt abwerfen!', delivered: (n) => `Geschenk ${n} von ${PRESENTS} ist da!`,
   progress: (n) => `${n} von ${PRESENTS} Geschenken`, done: 'Hurra! Alle Geschenke sind da!',
   fail: 'Santa kann auf diesem Gerät nicht fliegen. Bitte probiere einen anderen Browser.',
 } : {
   title: 'Flying Santa', start: 'Go!', space: 'Space', paused: 'Pause', resume: 'Go on',
-  party: 'Hooray!', next: 'Again', drop: 'Drop a present', mute: 'Mute', pause: 'Pause',
+  party: 'Hooray!', next: 'Again', drop: 'Drop a present', mute: 'Mute', fullscreen: 'Full screen', pause: 'Pause',
   how: 'Tilt the device or press the left and right arrow keys. Press space or the button to drop a present.',
   near: 'A house! Drop now!', delivered: (n) => `Present ${n} of ${PRESENTS} delivered!`,
   progress: (n) => `${n} of ${PRESENTS} presents`, done: 'Hooray! All presents delivered!',
@@ -26,7 +27,7 @@ const text = german ? {
 document.documentElement.lang = german ? 'de' : 'en';
 document.title = text.title;
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = text[el.dataset.t];
-for (const id of ['drop', 'mute', 'pause']) $(id).setAttribute('aria-label', text[id]);
+for (const id of ['drop', 'mute', 'fullscreen', 'pause']) $(id).setAttribute('aria-label', text[id]);
 const say = (message) => { $('live').textContent = message; };
 
 const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -442,7 +443,7 @@ function run() {
     } else if (e.code === 'Enter') {
       if (e.repeat) e.preventDefault();
       else pressMainButton(e);
-    } else if (e.code === 'Escape' && !e.repeat) {
+    } else if (e.code === 'Escape' && !e.repeat && !isFullscreen()) {
       if (state === 'paused') resume();
       else pause();
     }
@@ -519,12 +520,20 @@ function run() {
 
   function showMute() {
     $('mute').setAttribute('aria-pressed', sound.isMuted());
-    body.dataset.muted = sound.isMuted();
   }
   $('mute').addEventListener('click', () => {
     sound.setMuted(!sound.isMuted());
     if (state !== 'paused') sound.wake();
     showMute();
+  });
+
+  const showFullscreen = () => $('fullscreen').setAttribute('aria-pressed', isFullscreen());
+  $('fullscreen').hidden = !canFullscreen();
+  $('fullscreen').addEventListener('click', () => toggleFullscreen());
+  for (const type of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(type, showFullscreen);
+
+  document.querySelector('.tools').addEventListener('click', (e) => {
+    if (e.detail > 0) e.target.closest('.tool')?.blur();
   });
 
   addEventListener('blur', releaseAll);
@@ -748,6 +757,7 @@ function run() {
   placeAll();
   showProgress();
   showMute();
+  showFullscreen();
   setState('start');
   requestAnimationFrame(frame);
 }

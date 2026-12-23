@@ -72,7 +72,7 @@ button:focus-visible { outline: 5px solid #fff; outline-offset: 4px; }
 .tools { display: flex; gap: 8px; margin-left: auto; }
 .tool { width: 50px; height: 50px; padding: 7px; border-radius: 50%; background: var(--cream); pointer-events: auto; box-shadow: 0 4px 0 var(--ink); }
 body:not([data-state=play]) #pause { display: none; }
-#mute[aria-pressed=true] { color: #9a8fa8; }
+.tool[aria-pressed=true] svg:first-child, .tool:not([aria-pressed=true]) svg + svg { display: none; }
 
 #drop {
   position: absolute;
@@ -104,7 +104,7 @@ body:not([data-state=play]) #pause { display: none; }
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: calc(var(--top) + 60px) var(--right) calc(var(--bottom) + 10px) var(--left);
+  padding: calc(var(--top) + 84px) var(--right) calc(var(--bottom) + 10px) var(--left);
   text-align: center;
   pointer-events: none;
 }
@@ -161,8 +161,15 @@ kbd.space { min-width: 92px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 noscript .card { position: absolute; inset: 40% 10% auto; justify-content: center; }
 
-@media (max-height: 520px) {
+@media (max-width: 460px), (max-width: 700px) and (max-height: 520px) {
+  #progress { display: grid; grid-template-columns: repeat(5, auto); border-radius: 24px; }
+}
+
+@media (min-width: 560px) and (max-height: 520px) {
   .overlay { padding-top: var(--top); }
+}
+
+@media (max-height: 520px) {
   h1, h2 { font-size: 48px; }
   .foot { flex-direction: row; }
   .go { font-size: 30px; padding-block: 8px; }
@@ -195,4 +202,3 @@ noscript .card { position: absolute; inset: 40% 10% auto; justify-content: cente
 @media (prefers-reduced-motion: reduce) {
   *, #drop, .phone, #progress svg.on { animation: none; }
 }
-[data-muted=true] .waves, body:not([data-muted=true]) .cross { display: none; }
