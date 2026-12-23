@@ -1,5 +1,5 @@
 import * as T from '../vendor/three/three.module.js';
-import { PRESENTS, SPEED, clamp, createRound, createTilt, drop, step } from './logic.js';
+import { DROP_NEAR, PRESENTS, SPEED, clamp, createRound, createTilt, drop, step } from './logic.js';
 import { INK, glowTexture, inkedInstances, snowToon } from './toon.js';
 import * as models from './models.js';
 import * as sound from './sound.js';
@@ -45,11 +45,13 @@ if (renderer) run();
 function run() {
   const FLY_HEIGHT = 8;
   const CHIMNEY_TOP = models.CHIMNEY_TOP * models.HOUSE_SIZE;
-  // From these camera places the sleigh never covers the house while a present can be dropped.
-  const UPRIGHT = { side: 7, up: 30, back: 20, yaw: 0.15, pitch: 0.69, fov: 50, width: 0.225 };
-  const WIDE = { side: 14, up: 9, back: 18, yaw: 0.4, pitch: 0.24, fov: 36, width: 0.5 };
+  // From this height the house stands above Rudolph on the screen from DROP_FAR until the present lands.
+  const CAMERA_UP = 28;
+  const CAMERA_BACK = 23;
+  const UPRIGHT = { pitch: 0.68, fov: 60 };
+  const WIDE = { pitch: 0.58, fov: 46 };
   const BEHIND = 45;
-  const AHEAD = 125;
+  const AHEAD = 132;
   const THEMES = [
     { top: '#1b2f86', low: '#8fb4f5', snow: '#cfdefa', drift: '#b3c8f5', nearHill: '#95b4f0', hill: '#7295e0', tree: '#2fa878', moon: '#ffe9a8', stars: 1 },
     { top: '#6a4fc4', low: '#ffc2a6', snow: '#f7d9dc', drift: '#f5bccb', nearHill: '#fbb3b0', hill: '#f09aa8', tree: '#2fae9a', moon: '#ffd257', stars: 0.4 },
@@ -59,7 +61,7 @@ function run() {
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(55, 1, 0.5, 320);
-  scene.fog = new T.Fog(THEMES[0].low, 68, 124);
+  scene.fog = new T.Fog(THEMES[0].low, 85, 148);
   const sunlight = new T.DirectionalLight('#fff4e0', 2.5);
   sunlight.position.set(-5, 9, 7);
   scene.add(sunlight, new T.HemisphereLight('#ffffff', '#b9c4ff', 1.3));
@@ -122,6 +124,8 @@ function run() {
   const moonMaterial = flat({ vertexColors: true });
   const moon = new T.Mesh(models.moon(THEMES[0].moon), moonMaterial);
   moon.scale.setScalar(1.4);
+  moon.position.set(-40, 17, 196);
+  moon.rotation.y = Math.atan2(40, -196);
   moon.renderOrder = -1;
   const nightStars = new T.Points(new T.BufferGeometry(), Object.assign(new T.PointsMaterial({
     map: glowTexture, size: 5, transparent: true, depthWrite: false, fog: false,
@@ -199,8 +203,7 @@ function run() {
       for (const h of round.houses) {
         const room = 6.5 + (kind.material ? item.s : 0);
         const front = kind.material ? room : 24;
-        const towardsCamera = Math.max(0, h.d - item.d) * 0.2;
-        const centre = h.x + 1.35 * models.HOUSE_SIZE + towardsCamera;
+        const centre = h.x + 1.35 * models.HOUSE_SIZE;
         if (item.d - h.d < room && h.d - item.d < front && Math.abs(item.x - centre) < room) {
           item.x = centre + (item.x < centre ? -room : room);
         }
@@ -232,17 +235,13 @@ function run() {
   sleigh.group.scale.setScalar(0.9);
   scene.add(sleigh.group, sleigh.deer.glow);
 
-  const STAR_COUNT = 24;
-  const trail = inkedInstances(models.star(), STAR_COUNT);
-  scene.add(trail);
-
-  const FLAKES = 260;
+  const FLAKES = 700;
   const flakes = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({
-    map: glowTexture, size: 0.42, transparent: true, depthWrite: false, opacity: 0.95,
+    map: glowTexture, size: 0.5, transparent: true, depthWrite: false, opacity: 0.95,
   }));
   flakes.frustumCulled = false;
   const flakeSpots = new Float32Array(FLAKES * 3);
-  for (let i = 0; i < FLAKES; i++) flakeSpots.set([random(-24, 24), random(0, 22), random(-45, 12)], i * 3);
+  for (let i = 0; i < FLAKES; i++) flakeSpots.set([random(-40, 40), random(0, 34), random(-65, 20)], i * 3);
   flakes.geometry.setAttribute('position', new T.BufferAttribute(flakeSpots, 3));
   scene.add(flakes);
 
@@ -560,30 +559,26 @@ function run() {
     const mix = T.MathUtils.smoothstep(cameraMix, 0, 1);
     const tall = clamp((1.25 - camera.aspect) / 0.8, 0, 1);
     const orbit = calmQuery.matches || state === 'play' ? 0 : Math.sin(clock * 0.4) * 0.15;
-    const view = camera.aspect < 1.1 ? UPRIGHT : WIDE;
+    const view = camera.aspect < 1 ? UPRIGHT : WIDE;
     const lerp = T.MathUtils.lerp;
-    const angle = lerp(2.55 + orbit + tall * 0.2, Math.atan2(view.side, view.back), mix);
-    const distance = lerp(13 + tall * 6.5, Math.hypot(view.side, view.back), mix);
+    const angle = lerp(2.55 + orbit + tall * 0.2, 0, mix);
+    const distance = lerp(13 + tall * 6.5, CAMERA_BACK, mix);
     camera.position.set(
       round.x + Math.sin(angle) * distance,
-      FLY_HEIGHT + lerp(4, view.up, mix),
+      FLY_HEIGHT + lerp(4, CAMERA_UP, mix),
       -2 * (1 - mix) + Math.cos(angle) * distance,
     );
-    const yaw = view.yaw + (calmQuery.matches ? 0 : round.steer * 0.035);
-    const reach = 25 * Math.cos(view.pitch);
     camera.lookAt(
-      lerp(round.x, round.x + view.side - Math.sin(yaw) * reach, mix),
-      FLY_HEIGHT + lerp(2.4, view.up - 25 * Math.sin(view.pitch), mix),
-      lerp(-2.2, view.back - Math.cos(yaw) * reach, mix),
+      round.x,
+      FLY_HEIGHT + lerp(2.4, CAMERA_UP - 25 * Math.sin(view.pitch), mix),
+      lerp(-2.2, CAMERA_BACK - 25 * Math.cos(view.pitch), mix),
     );
-    const flightFov = Math.max(view.fov, 2 * T.MathUtils.radToDeg(Math.atan(view.width / camera.aspect)));
-    camera.fov = lerp(48, flightFov, mix);
+    camera.fov = lerp(48, view.fov, mix);
     camera.updateProjectionMatrix();
     backdrop.position.copy(camera.position);
     const { nose, glow } = sleigh.deer;
     nose.getWorldPosition(glow.position);
     glow.position.lerp(camera.position, -1.3 / glow.position.distanceTo(camera.position));
-    moon.position.set(-75, 2, -190);
   }
 
   function animateSleigh(dt) {
@@ -598,8 +593,7 @@ function run() {
     });
     deerLooksBack = Math.max(0, deerLooksBack - dt);
     const back = deerLooksBack > 0.25 ? 2.3 : 0;
-    const toCamera = state === 'play' || state === 'paused' ? -0.75 : 0;
-    const turn = -back || toCamera - round.steer * 0.5 + Math.sin(clock * 0.9) * 0.15;
+    const turn = -back || -round.steer * 0.5 + Math.sin(clock * 0.9) * 0.15;
     deer.head.rotation.y += (turn - deer.head.rotation.y) * (1 - Math.exp(-dt * 9));
     deer.head.rotation.x = Math.sin(clock * 4.5) * 0.06 * calm;
     deer.glow.scale.setScalar(2.5 + Math.sin(clock * 5) * 0.4 * calm);
@@ -623,6 +617,7 @@ function run() {
     land.position.z = round.dist;
     travelled.value = round.dist;
     let added = false;
+    const next = round.houses.find((h) => !h.done && h.d - round.dist >= DROP_NEAR);
     for (const h of round.houses) {
       if (views.has(h)) continue;
       const view = models.house(Math.floor(Math.random() * 4));
@@ -640,10 +635,10 @@ function run() {
         views.delete(h);
         continue;
       }
-      view.arrow.visible = !h.done && state !== 'party' && state !== 'start' && round.dropped < PRESENTS && h.d - round.dist > 0;
+      view.arrow.visible = h === next && state !== 'party' && state !== 'start' && round.dropped < PRESENTS;
       const near = h === round.target;
       view.arrow.position.y = models.CHIMNEY_TOP + 0.9 + Math.abs(Math.sin(clock * (near ? 6 : 3.5))) * 0.7;
-      view.arrow.scale.setScalar(near ? 1.3 : 1);
+      view.arrow.scale.setScalar(Math.max(near ? 1.3 : 1, (h.d - round.dist) / 50));
       view.arrow.rotation.y = clock * 2;
       view.asleep.visible = !view.lit;
       view.awake.visible = view.lit;
@@ -671,14 +666,6 @@ function run() {
     }
   }
 
-  function animateTrail() {
-    for (let i = 0; i < STAR_COUNT; i++) {
-      const spot = state === 'play' || state === 'paused' ? round.stars[i] : null;
-      put(trail, i, spot?.x ?? 0, FLY_HEIGHT + 1.6, spot ? round.dist - spot.d : 0, spot ? 1 : 0, Math.sin(clock * 2.5) * 0.7);
-    }
-    trail.matrices.needsUpdate = true;
-  }
-
   function animateWeather(dt) {
     const blend = 1 - Math.exp(-dt * 2);
     for (const key of Object.keys(colours)) colours[key].lerp(wantedColours[key], blend);
@@ -688,19 +675,14 @@ function run() {
       flakeSpots[i] += sideways;
       flakeSpots[i + 1] -= 2.2 * dt;
       flakeSpots[i + 2] += SPEED * 0.8 * dt;
-      if (flakeSpots[i + 1] < 0) flakeSpots[i + 1] += 22;
-      if (flakeSpots[i + 2] > 12) flakeSpots[i + 2] -= 57;
+      if (flakeSpots[i + 1] < 0) flakeSpots[i + 1] += 34;
+      if (flakeSpots[i + 2] > 20) flakeSpots[i + 2] -= 85;
     }
     flakes.position.x = round.x;
     flakes.geometry.attributes.position.needsUpdate = true;
   }
 
   function handle(event) {
-    if (event.type === 'star') {
-      confetti.emit(event.star.x, FLY_HEIGHT + 1.6, -5, bits(6), 3, 0.7, false);
-      sound.play.star();
-      return;
-    }
     const view = views.get(event.house);
     const z = round.dist - event.house.d;
     if (view) {
@@ -746,7 +728,6 @@ function run() {
     }
     recycleScenery();
     animateHouses(dt);
-    animateTrail();
     animateSleigh(dt);
     animateWeather(dt);
     confetti.update(dt);

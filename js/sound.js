@@ -63,7 +63,6 @@ export const play = {
   near: () => [E, G].forEach((f, i) => bell(f, i * 0.09, 0.14)),
   drop: () => note(1100, 0, 0.5, { type: 'sine', slide: 320 }),
   delivered: () => [C, E, G, HIGH_C].forEach((f, i) => bell(f, i * 0.08)),
-  star: () => bell(1568, 0, 0.12),
   start: () => [G, HIGH_C].forEach((f, i) => bell(f, i * 0.12)),
   party: () => {
     let at = 0;

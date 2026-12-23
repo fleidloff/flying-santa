@@ -379,7 +379,7 @@ export function house(i) {
   const group = new T.Group();
   const asleep = inked(ASLEEP);
   const awake = inked(AWAKE);
-  const arrow = inked(ARROW);
+  const arrow = inked(ARROW, false);
   awake.visible = false;
   group.add(inked(HOUSES[i % HOUSES.length]), asleep, awake, arrow);
   return { group, asleep, awake, arrow };
@@ -479,7 +479,6 @@ export const cloud = () => bake(
   ),
 );
 
-export const star = () => bake(part(slab(starShape, 0.12, 0.09), GOLD, { p: [0, 0, -0.06] }));
 export const heart = () => bake(part(slab(heartShape, 0.14, 0.09), '#ff4d7a', { p: [0, 0, -0.07] }));
 
 export const moon = (color) => bake(

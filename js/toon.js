@@ -16,8 +16,7 @@ steps.needsUpdate = true;
 export const toon = new T.MeshToonMaterial({ vertexColors: true, gradientMap: steps });
 export const snowToon = new T.MeshToonMaterial({ gradientMap: steps });
 
-const ink = new T.MeshBasicMaterial({ color: INK, side: T.BackSide });
-ink.onBeforeCompile = (shader) => {
+const drawInk = (shader) => {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 ink;')
     .replace('#include <begin_vertex>', `
@@ -28,10 +27,13 @@ ink.onBeforeCompile = (shader) => {
       #endif
       vec3 transformed = position + ink * clamp(inkDistance * 0.0032, 0.03, 0.13);`);
 };
+const ink = Object.assign(new T.MeshBasicMaterial({ color: INK, side: T.BackSide }), { onBeforeCompile: drawInk });
+const clearToon = new T.MeshToonMaterial({ vertexColors: true, gradientMap: steps, fog: false });
+const clearInk = Object.assign(new T.MeshBasicMaterial({ color: INK, side: T.BackSide, fog: false }), { onBeforeCompile: drawInk });
 
-export function inked(geometry) {
-  const mesh = new T.Mesh(geometry, toon);
-  mesh.add(new T.Mesh(geometry.userData.outline, ink));
+export function inked(geometry, fog = true) {
+  const mesh = new T.Mesh(geometry, fog ? toon : clearToon);
+  mesh.add(new T.Mesh(geometry.userData.outline, fog ? ink : clearInk));
   return mesh;
 }
 

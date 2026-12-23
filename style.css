@@ -170,7 +170,12 @@ noscript .card { position: absolute; inset: 40% 10% auto; justify-content: cente
   #pads svg { width: 56px; height: 56px; }
 }
 
-@media (max-height: 760px) and (orientation: landscape) {
+@media (max-height: 520px) and (orientation: landscape) {
+  #progress { position: fixed; left: var(--left); bottom: var(--bottom); }
+  #progress svg { width: 2.6vw; height: 2.6vw; }
+}
+
+@media (orientation: landscape) {
   :root { --drop: clamp(72px, 13vw, 108px); }
   #drop {
     left: auto;

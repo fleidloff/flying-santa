@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PRESENTS, HALF_WIDTH, DROP_FAR, DROP_NEAR, DROP_LEFT, DROP_RIGHT, TILT_DEAD, TILT_FULL,
+  PRESENTS, HALF_WIDTH, DROP_FAR, DROP_NEAR, DROP_SIDE, TILT_DEAD, TILT_FULL,
   canDrop, createRound, createTilt, drop, step, tiltDegrees,
 } from '../js/logic.js';
 
@@ -75,7 +75,7 @@ test('tilt has a neutral position, a dead zone, a limit and settles after rotati
 
 test('a drop anywhere in the window always scores exactly once', () => {
   for (let ahead = DROP_NEAR; ahead <= DROP_FAR; ahead += 0.5) {
-    for (let side = -DROP_RIGHT; side <= DROP_LEFT; side += 0.25) {
+    for (let side = -DROP_SIDE; side <= DROP_SIDE; side += 0.25) {
       for (const steer of [-1, 0, 1]) {
         const round = createRound({ random: seeded(1) });
         const house = round.houses[0];
@@ -87,8 +87,8 @@ test('a drop anywhere in the window always scores exactly once', () => {
         assert.equal(drop(round), null);
         while (round.flights.length) {
           step(round, steer, 1 / 60);
-          assert.ok(house.x - round.x >= -DROP_LEFT - 1e-9 && house.x - round.x <= DROP_RIGHT + 1e-9);
-          assert.ok(house.d - round.dist > 24);
+          assert.ok(Math.abs(house.x - round.x) <= DROP_SIDE + 1e-9);
+          assert.ok(house.d - round.dist > 29);
         }
         assert.equal(round.delivered, 1);
         assert.deepEqual(round.events.filter((e) => e.type === 'delivered').map((e) => e.house), [house]);
@@ -113,7 +113,7 @@ test('every house can be reached from the far edge, also when the player starts 
           round.steer = edge;
         }
         const late = next.d - round.dist > 55;
-        step(round, late ? edge : next.x - 1 - round.x, 1 / 30);
+        step(round, late ? edge : next.x - round.x, 1 / 30);
         if (round.target === next) window += 1 / 30;
       }
     }
@@ -124,7 +124,7 @@ test('a round ends after ten presents and the sleigh stays inside', () => {
   const round = createRound({ random: seeded(7) });
   for (let i = 0; i < 60 * 60 * 5; i++) {
     const next = round.houses.find((h) => !h.done);
-    step(round, i % 700 === 0 ? NaN : next ? next.x - 1 - round.x : 1, 1 / 60);
+    step(round, i % 700 === 0 ? NaN : next ? next.x - round.x : 1, 1 / 60);
     drop(round);
     assert.ok(Math.abs(round.x) <= HALF_WIDTH);
   }

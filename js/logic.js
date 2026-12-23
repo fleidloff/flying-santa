@@ -2,17 +2,15 @@ export const PRESENTS = 10;
 export const HALF_WIDTH = 6.5;
 export const SPEED = 8;
 export const STEER_SPEED = 9;
-export const DROP_FAR = 48;
-export const DROP_NEAR = 29;
-export const DROP_LEFT = 2;
-export const DROP_RIGHT = 4;
+export const DROP_FAR = 54;
+export const DROP_NEAR = 34;
+export const DROP_SIDE = 3;
 export const GAP_MIN = 48;
 export const GAP_MAX = 75;
 export const SPAWN_AHEAD = 140;
 
 const HOUSE_X = 6;
 const FIRST_HOUSE = 78;
-const STAR_REACH = 5;
 const KEEP_BEHIND = 25;
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -64,13 +62,12 @@ export function createRound({ dist = 0, x = 0, random = Math.random } = {}) {
     dist, x, random,
     steer: 0,
     houses: [],
-    stars: [],
     flights: [],
     target: null,
     dropped: 0,
     delivered: 0,
     events: [],
-    last: { x: 0, d: dist },
+    last: null,
   };
   addHouse(round, dist + FIRST_HOUSE, (random() - 0.5) * HOUSE_X);
   spawn(round);
@@ -79,9 +76,6 @@ export function createRound({ dist = 0, x = 0, random = Math.random } = {}) {
 
 function addHouse(round, d, x) {
   const house = { d, x, done: false };
-  for (const t of [0.3, 0.42, 0.54, 0.66]) {
-    round.stars.push({ d: lerp(round.last.d, d, t), x: lerp(round.last.x, x, t) });
-  }
   round.houses.push(house);
   round.last = house;
 }
@@ -98,8 +92,7 @@ function spawn(round) {
 
 export function canDrop(house, x, dist) {
   const ahead = house.d - dist;
-  const side = house.x - x;
-  return !house.done && ahead >= DROP_NEAR && ahead <= DROP_FAR && side >= -DROP_LEFT && side <= DROP_RIGHT;
+  return !house.done && ahead >= DROP_NEAR && ahead <= DROP_FAR && Math.abs(house.x - x) <= DROP_SIDE;
 }
 
 export function drop(round) {
@@ -117,9 +110,9 @@ export function step(round, wantedSteer, dt) {
   const wanted = Number.isFinite(wantedSteer) ? clamp(wantedSteer, -1, 1) : 0;
   round.steer += (wanted - round.steer) * (1 - Math.exp(-dt * 8));
   round.x = clamp(round.x + round.steer * STEER_SPEED * dt, -HALF_WIDTH, HALF_WIDTH);
-  // The sleigh stays beside the house until the present lands, so it never hides the house.
+  // The sleigh stays lined up with the chimney until the present lands.
   for (const { house } of round.flights) {
-    round.x = clamp(round.x, house.x - DROP_RIGHT, house.x + DROP_LEFT);
+    round.x = clamp(round.x, house.x - DROP_SIDE, house.x + DROP_SIDE);
   }
   round.dist += SPEED * dt;
   spawn(round);
@@ -133,14 +126,6 @@ export function step(round, wantedSteer, dt) {
   }
   round.flights = round.flights.filter((f) => f.t < 1);
 
-  round.stars = round.stars.filter((star) => {
-    const ahead = star.d - round.dist;
-    if (ahead <= STAR_REACH && ahead > STAR_REACH - 3 && Math.abs(star.x - round.x) < 1.9) {
-      round.events.push({ type: 'star', star });
-      return false;
-    }
-    return ahead > -KEEP_BEHIND;
-  });
   round.houses = round.houses.filter((h) => h.d - round.dist > -KEEP_BEHIND);
   round.target = round.dropped < PRESENTS
     ? round.houses.find((h) => canDrop(h, round.x, round.dist)) ?? null
