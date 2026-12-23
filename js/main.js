@@ -361,6 +361,7 @@ function run() {
   }
 
   function play() {
+    sound.wake();
     newRound();
     playTime = 0;
     tilt.recentre();
@@ -507,7 +508,6 @@ function run() {
   });
   $('next').addEventListener('click', () => {
     if (state !== 'party') return;
-    sound.wake();
     roundNumber++;
     play();
   });

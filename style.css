@@ -167,9 +167,21 @@ noscript .card { position: absolute; inset: 40% 10% auto; justify-content: cente
   .foot { flex-direction: row; }
   .go { font-size: 30px; padding-block: 8px; }
   .go svg { width: 38px; height: 38px; }
-  #drop { left: auto; right: calc(var(--right) + 90px); width: 108px; height: 108px; padding: 12px 22px; }
-  #drop svg { height: 48px; }
-  #drop .down { height: 28px; }
+  #pads svg { width: 56px; height: 56px; }
+}
+
+@media (max-height: 760px) and (orientation: landscape) {
+  :root { --drop: clamp(72px, 13vw, 108px); }
+  #drop {
+    left: auto;
+    right: var(--right);
+    width: var(--drop);
+    height: var(--drop);
+    padding: calc(var(--drop) * .1) calc(var(--drop) * .2);
+  }
+  #drop svg { height: calc(var(--drop) * .44); }
+  #drop .down { height: calc(var(--drop) * .26); }
+  #pads svg { bottom: calc(var(--bottom) + var(--drop) + 16px); }
 }
 
 @keyframes pop { 40% { scale: 1.8; } }
