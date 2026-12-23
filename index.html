@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flying Santa</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Fly Santa's sleigh and drop presents into the chimneys.">
+<meta name="theme-color" content="#1c2f7c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%232b1a3d' stroke-width='2'%3E%3Crect x='4' y='11' width='24' height='18' rx='3' fill='%23e8343f'/%3E%3Cpath d='M13 11h6v18h-6zM16 11C8 11 7 3 11 3s5 8 5 8 1-8 5-8 3 8-5 8z' fill='%23ffc53d'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="modulepreload" href="vendor/three/three.module.js">
+<link rel="modulepreload" href="vendor/three/three.core.js">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="loading">
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="icon-gift" viewBox="0 0 32 32"><g stroke="#2b1a3d" stroke-width="2.4" stroke-linejoin="round"><rect class="paper" x="4" y="12" width="24" height="17" rx="3"/><path class="ribbon" d="M13 12h6v17h-6zM16 12C7 12 6 3 10.5 3S16 12 16 12s1-9 5.5-9S25 12 16 12z"/></g></symbol>
+  <symbol id="icon-play" viewBox="0 0 32 32"><path d="M10 6.5v19a2 2 0 0 0 3 1.7l15-9.5a2 2 0 0 0 0-3.4l-15-9.5a2 2 0 0 0-3 1.7z" fill="currentColor"/></symbol>
+  <symbol id="icon-pause" viewBox="0 0 32 32"><path d="M8 6h6v20H8zM18 6h6v20h-6z" fill="currentColor"/></symbol>
+  <symbol id="icon-speaker" viewBox="0 0 32 32"><path d="M4 12h6l8-7v22l-8-7H4z" fill="currentColor"/><path class="waves" d="M22 11q4 5 0 10M25 7q7 9 0 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path class="cross" d="m22 12 8 8m0-8-8 8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="icon-arrow" viewBox="0 0 32 32"><path d="M4 16 17 5v6h11v10H17v6z" fill="currentColor" stroke="#2b1a3d" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="icon-phone" viewBox="0 0 32 32"><rect x="9" y="3" width="14" height="26" rx="3" fill="#fff" stroke="#2b1a3d" stroke-width="2.4"/><path d="M14 25.5h4" stroke="#2b1a3d" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<div id="pads" aria-hidden="true">
+  <svg class="left"><use href="#icon-arrow"/></svg>
+  <svg class="right"><use href="#icon-arrow"/></svg>
+</div>
+
+<div id="hud">
+  <div id="progress" role="img"></div>
+  <div class="tools">
+    <button id="mute" class="tool" type="button"><svg><use href="#icon-speaker"/></svg></button>
+    <button id="pause" class="tool" type="button"><svg><use href="#icon-pause"/></svg></button>
+  </div>
+</div>
+
+<button id="drop" type="button" hidden><svg><use href="#icon-gift"/></svg><svg class="down"><use href="#icon-arrow"/></svg></button>
+
+<main>
+  <section class="overlay" data-for="start">
+    <h1 data-t="title"></h1>
+    <div class="foot">
+      <div class="how" aria-hidden="true">
+        <span class="card tilt"><svg class="mini"><use href="#icon-arrow"/></svg><svg class="phone"><use href="#icon-phone"/></svg><svg class="mini flip"><use href="#icon-arrow"/></svg></span>
+        <span class="card keys"><kbd>◀</kbd><kbd>▶</kbd></span>
+        <span class="card keys"><svg><use href="#icon-gift"/></svg><kbd class="space" data-t="space"></kbd></span>
+      </div>
+      <p class="sr" data-t="how"></p>
+      <button id="start" class="go" type="button"><svg><use href="#icon-play"/></svg><span data-t="start"></span></button>
+    </div>
+  </section>
+  <section class="overlay" data-for="paused">
+    <h2 data-t="paused"></h2>
+    <div class="foot"><button id="resume" class="go" type="button"><svg><use href="#icon-play"/></svg><span data-t="resume"></span></button></div>
+  </section>
+  <section class="overlay" data-for="party">
+    <h2 data-t="party"></h2>
+    <div class="foot"><button id="next" class="go" type="button"><svg><use href="#icon-play"/></svg><span data-t="next"></span></button></div>
+  </section>
+  <section class="overlay" data-for="fail">
+    <h2>🎅</h2>
+    <p class="card" data-t="fail">Santa cannot fly on this device. Please try another browser.</p>
+  </section>
+</main>
+<p id="live" class="sr" aria-live="polite"></p>
+<noscript><p class="card">Please turn on JavaScript to fly with Santa.</p></noscript>
+<script type="module" src="js/main.js" onerror="document.body.dataset.state='fail'"></script>
+</body>
+</html>

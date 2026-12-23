@@ -1,0 +1,8 @@
+{
+  "name": "flying-santa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
