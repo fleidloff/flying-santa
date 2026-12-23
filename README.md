@@ -1,6 +1,6 @@
 # Flying Santa
 
-A small 3D comic game for children of about 6 to 8 years. You fly Santa's sleigh with Rudolph in front and drop presents into the chimneys.
+A small 3D comic game for children of about 6 to 8 years. You fly Santa's sleigh with Rudolph in front and drop presents into the chimneys. The sleigh always flies forward. You can steer as far to the left or right as you like, there are houses everywhere.
 
 Play: https://fleidloff.github.io/flying-santa/
 

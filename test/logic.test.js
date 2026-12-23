@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PRESENTS, HALF_WIDTH, DROP_FAR, DROP_NEAR, DROP_SIDE, TILT_DEAD, TILT_FULL,
-  canDrop, createRound, createTilt, drop, step, tiltDegrees,
+  PRESENTS, DROP_FAR, DROP_NEAR, DROP_SIDE, LEAD_IN, TILT_DEAD, TILT_FULL,
+  canDrop, createRound, createTilt, drop, findTarget, isOpen, step, tiltDegrees,
 } from '../js/logic.js';
 
 const rad = Math.PI / 180;
@@ -73,62 +73,180 @@ test('tilt has a neutral position, a dead zone, a limit and settles after rotati
   assert.equal(tilt.read(NaN, 1, 0, 800), 0);
 });
 
-test('a drop anywhere in the window always scores exactly once', () => {
-  for (let ahead = DROP_NEAR; ahead <= DROP_FAR; ahead += 0.5) {
-    for (let side = -DROP_SIDE; side <= DROP_SIDE; side += 0.25) {
-      for (const steer of [-1, 0, 1]) {
-        const round = createRound({ random: seeded(1) });
-        const house = round.houses[0];
-        round.dist = house.d - ahead;
-        round.x = house.x + side;
-        round.target = round.houses.find((h) => canDrop(h, round.x, round.dist)) ?? null;
-        assert.equal(round.target, house);
-        assert.ok(drop(round));
-        assert.equal(drop(round), null);
-        while (round.flights.length) {
-          step(round, steer, 1 / 60);
-          assert.ok(Math.abs(house.x - round.x) <= DROP_SIDE + 1e-9);
-          assert.ok(house.d - round.dist > 29);
+const HOUSE_WIDTH = 7.9;
+const HOUSE_DEPTH = 6.8;
+const STARTS = [0, 13.7, -5000.3, 5000.3];
+
+function slide(round, steer, seconds, check = () => {}) {
+  for (let i = 0; i < seconds * 30; i++) {
+    step(round, steer, 1 / 30);
+    check();
+  }
+}
+
+test('a drop anywhere in the window scores exactly once with any steering', () => {
+  for (const x of STARTS) {
+    for (let ahead = DROP_NEAR; ahead <= DROP_FAR; ahead += 1) {
+      for (let side = -DROP_SIDE; side <= DROP_SIDE; side += 0.5) {
+        for (const steer of [-1, 0, 1]) {
+          const round = createRound({ x, random: seeded(1) });
+          const house = round.houses.find((h) => h.d > DROP_FAR + LEAD_IN && Math.abs(h.x - x) < 30);
+          round.dist = house.d - ahead;
+          round.x = house.x + side * (1 - 1e-9);
+          round.target = findTarget(round);
+          assert.equal(round.target, house);
+          const flight = drop(round);
+          assert.equal(flight.house, house);
+          const dropAgain = () => {
+            assert.ok(house.done);
+            assert.notEqual(drop(round)?.house, house);
+          };
+          dropAgain();
+          while (round.flights.includes(flight)) {
+            step(round, steer, 1 / 60);
+            assert.ok(house.d - round.dist > 29);
+            dropAgain();
+          }
+          slide(round, -steer, 1, dropAgain);
+          assert.equal(round.events.filter((e) => e.house === house).length, 1);
         }
-        assert.equal(round.delivered, 1);
-        assert.deepEqual(round.events.filter((e) => e.type === 'delivered').map((e) => e.house), [house]);
       }
     }
   }
 });
 
-test('every house can be reached from the far edge, also when the player starts late', () => {
-  for (let seed = 0; seed < 300; seed++) {
-    for (const edge of [-1, 1]) {
-      const round = createRound({ random: seeded(seed) });
-      const seen = new Set();
-      let window = 0;
-      while (seen.size < 12) {
-        const next = round.houses.find((h) => h.d - round.dist >= DROP_NEAR);
-        if (!seen.has(next)) {
-          if (seen.size) assert.ok(window >= 1, `window ${window}s, seed ${seed}`);
-          seen.add(next);
-          window = 0;
-          round.x = edge * HALF_WIDTH;
-          round.steer = edge;
+test('a present scores from five metres beside the chimney, not from farther away', () => {
+  assert.equal(DROP_SIDE, 5);
+  const house = { d: 40, x: 0, done: false };
+  for (const side of [-1, 1]) {
+    assert.ok(canDrop(house, side * 5, 0));
+    assert.ok(!canDrop(house, side * 5.01, 0));
+  }
+});
+
+test('a house is open at the start of a round only if it can still get a present', () => {
+  assert.equal(LEAD_IN, 24);
+  for (let dist = 0; dist < 100; dist += 1) {
+    const start = createRound({ dist, random: seeded(5) });
+    for (const house of start.houses.filter((h) => h.d >= dist + DROP_NEAR)) {
+      const round = createRound({ dist, x: house.x, random: seeded(5), cells: start.cells });
+      const open = isOpen(round, house);
+      round.dist = Math.max(round.dropFrom, house.d - DROP_FAR);
+      step(round, 0, 0);
+      assert.equal(round.target === house, open);
+    }
+  }
+});
+
+test('no house is a target until the camera is behind the sleigh, in every round', () => {
+  for (let dist = 0; dist < 100; dist += 1) {
+    const { cells, houses } = createRound({ dist, random: seeded(5) });
+    for (const house of houses.filter((h) => h.d > dist && h.d < dist + 100)) {
+      const round = createRound({ dist, x: house.x, random: seeded(5), cells });
+      while (round.dist < dist + LEAD_IN - 1) {
+        step(round, 0, 1 / 30);
+        assert.equal(round.target, null);
+      }
+      slide(round, 0, 0.5);
+      assert.equal(round.target, findTarget(round));
+    }
+  }
+});
+
+test('the closest of two houses is the target', () => {
+  const [far, close] = [{ d: 40, x: -4, done: false }, { d: 50, x: 3, done: false }];
+  assert.equal(findTarget({ houses: [far, close], x: 0, dist: 0 }), close);
+  assert.equal(findTarget({ houses: [close, far], x: 0, dist: 0 }), close);
+  close.done = true;
+  assert.equal(findTarget({ houses: [far, close], x: 0, dist: 0 }), far);
+});
+
+test('every row has a house in reach from any x, also after a long slide and a late start', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    for (const x of STARTS) {
+      for (const before of [-1, 0, 1]) {
+        const round = createRound({ x, random: seeded(seed) });
+        slide(round, before, 10 + (seed % 7));
+        let row = Math.min(...round.houses.filter((h) => h.d - round.dist > DROP_FAR + 30).map((h) => h.row));
+        for (let n = 0; n < 6; n++, row++) {
+          const inRow = () => round.houses.filter((h) => h.row === row);
+          const nearest = () => inRow().sort((a, b) => Math.abs(a.x - round.x) - Math.abs(b.x - round.x))[0];
+          // Steer away until every house of the row before is out of the drop window.
+          while (round.houses.some((h) => h.row === row - 1 && h.d - round.dist >= DROP_NEAR)) step(round, before, 1 / 30);
+          const house = nearest();
+          let window = 0;
+          while (house.d - round.dist >= DROP_NEAR) {
+            step(round, house.x - round.x, 1 / 30);
+            if (round.target === house) window += 1 / 30;
+          }
+          assert.ok(window >= 1, `window ${window}s, seed ${seed}, x ${x}, before ${before}`);
         }
-        const late = next.d - round.dist > 55;
-        step(round, late ? edge : next.x - round.x, 1 / 30);
-        if (round.target === next) window += 1 / 30;
       }
     }
   }
 });
 
-test('a round ends after ten presents and the sleigh stays inside', () => {
-  const round = createRound({ random: seeded(7) });
-  for (let i = 0; i < 60 * 60 * 5; i++) {
-    const next = round.houses.find((h) => !h.done);
-    step(round, i % 700 === 0 ? NaN : next ? next.x - round.x : 1, 1 / 60);
-    drop(round);
-    assert.ok(Math.abs(round.x) <= HALF_WIDTH);
+test('houses never overlap and always fill the picture around the sleigh', () => {
+  for (const x of STARTS) {
+    for (const steer of [-1, 0, 1]) {
+      const round = createRound({ x, random: seeded(x + steer) });
+      for (let second = 0; second < 40; second++) {
+        slide(round, steer, 1);
+        const { houses } = round;
+        assert.ok(houses.length < 400);
+        houses.forEach((a, i) => {
+          for (const b of houses.slice(i + 1)) {
+            assert.ok(Math.abs(a.x - b.x) > HOUSE_WIDTH || Math.abs(a.d - b.d) > HOUSE_DEPTH);
+          }
+        });
+        for (let ahead = -140; ahead <= 150; ahead += 25) {
+          for (let side = -200; side <= 200; side += 25) {
+            assert.ok(houses.some((h) => Math.abs(h.x - round.x - side) <= 28 && Math.abs(h.d - round.dist - ahead) <= 50));
+          }
+        }
+      }
+    }
   }
-  assert.equal(round.delivered, PRESENTS);
-  assert.equal(round.dropped, PRESENTS);
-  assert.equal(round.houses.length, 0);
+});
+
+test('houses stay the same and stay done after sliding away and back, also in the next round', () => {
+  for (const x of STARTS) {
+    for (const steer of [-1, 1]) {
+      const round = createRound({ x, random: seeded(3) });
+      const ahead = round.houses.filter((h) => h.d > 100 && Math.abs(h.x - x) < 60);
+      const copies = ahead.map((h) => ({ ...h, done: true }));
+      for (const h of ahead) h.done = true;
+      slide(round, steer, 5);
+      slide(round, -steer, 5);
+      const next = createRound({ dist: round.dist, x: round.x, random: round.random, cells: round.cells });
+      for (const { houses } of [round, next]) {
+        assert.deepEqual(houses.filter((h) => ahead.includes(h)), copies);
+        for (const h of copies) assert.equal(houses.filter((o) => o.row === h.row && Math.abs(o.x - h.x) < HOUSE_WIDTH).length, 1);
+      }
+    }
+  }
+});
+
+test('a round ends after ten presents far from the start, and the next one can be played', () => {
+  for (const x of STARTS) {
+    for (const side of [-1, 1]) {
+      let round = createRound({ x, random: seeded(7) });
+      slide(round, side, 60);
+      assert.ok((round.x - x) * side > 500);
+      for (let n = 0; n < 2; n++) {
+        for (let i = 0; i < 60 * 100; i++) {
+          const next = round.houses
+            .filter((h) => !h.done && h.d - round.dist >= DROP_NEAR && h.d - round.dist < 110)
+            .sort((a, b) => Math.abs(a.x - round.x) - Math.abs(b.x - round.x))[0];
+          step(round, i % 700 === 0 ? NaN : next ? next.x - round.x : side, 1 / 60);
+          drop(round);
+          assert.ok(round.dropped <= PRESENTS);
+        }
+        assert.equal(round.delivered, PRESENTS);
+        assert.equal(round.dropped, PRESENTS);
+        assert.equal(round.target, null);
+        round = createRound({ dist: round.dist, x: round.x, random: round.random, cells: round.cells });
+      }
+    }
+  }
 });

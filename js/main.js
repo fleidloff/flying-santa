@@ -1,5 +1,5 @@
 import * as T from '../vendor/three/three.module.js';
-import { DROP_NEAR, PRESENTS, SPEED, clamp, createRound, createTilt, drop, step } from './logic.js';
+import { PRESENTS, SPEED, clamp, createRound, createTilt, drop, isOpen, step } from './logic.js';
 import { INK, glowTexture, inkedInstances, snowToon } from './toon.js';
 import { canFullscreen, isFullscreen, toggleFullscreen } from './fullscreen.js';
 import * as models from './models.js';
@@ -51,8 +51,12 @@ function run() {
   const CAMERA_BACK = 23;
   const UPRIGHT = { pitch: 0.68, fov: 60 };
   const WIDE = { pitch: 0.58, fov: 46 };
-  const BEHIND = 45;
-  const AHEAD = 132;
+  const BEHIND = 150;
+  const AHEAD = 150;
+  const SIDE = 200;
+  const ARROW_AHEAD = 105;
+  const ARROW_SIDE = 40;
+  const FLAKE_SIDE = 80;
   const THEMES = [
     { top: '#1b2f86', low: '#8fb4f5', snow: '#cfdefa', drift: '#b3c8f5', nearHill: '#95b4f0', hill: '#7295e0', tree: '#2fa878', moon: '#ffe9a8', stars: 1 },
     { top: '#6a4fc4', low: '#ffc2a6', snow: '#f7d9dc', drift: '#f5bccb', nearHill: '#fbb3b0', hill: '#f09aa8', tree: '#2fae9a', moon: '#ffd257', stars: 0.4 },
@@ -143,7 +147,7 @@ function run() {
   backdrop.add(sky, nightStars, hills, nearHills, farHouses, farPines, moon);
   scene.add(backdrop);
 
-  const ground = new T.Mesh(new T.PlaneGeometry(400, 260, 1, 64).rotateX(-Math.PI / 2), snowToon.clone());
+  const ground = new T.Mesh(new T.PlaneGeometry(440, 330, 60, 80).rotateX(-Math.PI / 2), snowToon.clone());
   ground.material.color = colours.snow;
   const travelled = { value: 0 };
   ground.material.onBeforeCompile = (shader) => {
@@ -158,11 +162,9 @@ function run() {
       .replace('#include <color_fragment>', `
         float swell = sin(spot.x * 0.13 + 2.2 * sin(spot.y * 0.06)) + sin(spot.y * 0.17 + 1.4 * sin(spot.x * 0.09));
         float bands = 0.5 * smoothstep(0.1, 0.16, swell) + 0.5 * smoothstep(0.9, 0.96, swell);
-        diffuseColor.rgb = mix(diffuseColor.rgb, drift, bands);
-        float track = abs(spot.x - 9.0 * sin(spot.y * 0.045) - 4.0 * sin(spot.y * 0.021 + 1.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, drift * 0.86, 1.0 - smoothstep(0.13, 0.2, abs(track - 0.6)));`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, drift, bands);`);
   };
-  ground.position.z = -40;
+  ground.position.z = -10;
   ground.frustumCulled = false;
   scene.add(ground);
 
@@ -171,58 +173,92 @@ function run() {
   scene.add(land);
 
   let round = createRound();
-  let views = new Map();
+  const views = new Map();
   const random = (lo, hi) => lo + Math.random() * (hi - lo);
   const either = (lo, hi) => random(lo, hi) * (Math.random() < 0.5 ? -1 : 1);
 
   const scenery = [
-    { geometry: models.pine(THEMES[0].tree, true), count: 14, x: () => either(3, 16), y: 0, size: [0.8, 1.5] },
-    { geometry: models.pine(THEMES[0].tree, false), count: 34, x: () => either(8, 60), y: 0, size: [0.8, 1.6] },
-    { geometry: models.fence(), count: 9, x: () => either(5, 20), y: 0, size: [0.9, 1.2], turn: 0.5 },
-    { geometry: models.snowman(), count: 7, x: () => either(4, 16), y: 0, size: [0.9, 1.25], turn: 0.5 },
-    { geometry: models.candyCane(), count: 9, x: () => either(3, 16), y: 0, size: [0.9, 1.4], turn: 0.6 },
-    { geometry: models.bush(), count: 22, x: () => either(2, 24), y: 0, size: [0.8, 1.4], turn: 0.6 },
-    { geometry: models.cloud(), count: 9, x: () => either(26, 48), y: 11, size: [1, 1.9], turn: 0.4 },
-    { geometry: new T.SphereGeometry(1, 20, 10), count: 34, x: () => either(0, 55), y: -0.3, size: [2, 6], flat: 0.28, material: snowToon },
+    { geometry: models.pine(THEMES[0].tree, true), count: 140, y: 0, size: [0.8, 1.5] },
+    { geometry: models.pine(THEMES[0].tree, false), count: 240, y: 0, size: [0.8, 1.6] },
+    { geometry: models.fence(), count: 80, y: 0, size: [0.9, 1.2], turn: 0.5 },
+    { geometry: models.snowman(), count: 70, y: 0, size: [0.9, 1.25], turn: 0.5 },
+    { geometry: models.candyCane(), count: 80, y: 0, size: [0.9, 1.4], turn: 0.6 },
+    { geometry: models.bush(), count: 200, y: 0, size: [0.8, 1.4], turn: 0.6 },
+    { geometry: models.cloud(), count: 50, y: 4.5, size: [1, 1.9], turn: 0.4, radius: 2 },
+    { geometry: new T.SphereGeometry(1, 20, 10), count: 220, y: -0.3, size: [2, 6], flat: 0.28, material: snowToon, radius: 1 },
     {
-      geometry: models.pond(), count: 9, x: () => either(4, 30), y: 0.1, size: [2.5, 5],
+      geometry: models.pond(), count: 80, y: 0.1, size: [2.5, 5], radius: 1,
       material: new T.MeshBasicMaterial({ vertexColors: true }),
     },
   ].map((kind) => {
     const mesh = inkedInstances(kind.geometry, kind.count, kind.material, !kind.material);
     land.add(mesh);
-    const items = Array.from({ length: kind.count }, (_, i) => ({
-      d: -BEHIND + ((i + Math.random()) / kind.count) * (BEHIND + AHEAD),
-      x: kind.x(), s: random(...kind.size), turn: either(0, kind.turn ?? Math.PI),
-    }));
+    const items = Array.from({ length: kind.count }, () => {
+      const item = { s: random(...kind.size), turn: either(0, kind.turn ?? Math.PI) };
+      settle(kind, item, () => {
+        item.d = randomD();
+        item.x = randomX();
+      });
+      return item;
+    });
     return { ...kind, mesh, items };
   });
 
-  function placeItem(kind, i) {
-    const item = kind.items[i];
-    if (kind.y < 5) {
-      for (const h of round.houses) {
-        const room = 6.5 + (kind.material ? item.s : 0);
-        const front = kind.material ? room : 24;
-        const centre = h.x + 1.35 * models.HOUSE_SIZE;
-        if (item.d - h.d < room && h.d - item.d < front && Math.abs(item.x - centre) < room) {
-          item.x = centre + (item.x < centre ? -room : room);
-        }
-      }
-    }
-    put(kind.mesh, i, item.x, kind.y, -item.d, [item.s, item.s * (kind.flat ?? 1), item.s], item.turn);
-    kind.mesh.matrices.needsUpdate = true;
+  function randomD() {
+    return round.dist + random(-BEHIND, AHEAD);
   }
-  const placeAll = () => scenery.forEach((kind) => kind.items.forEach((_, i) => placeItem(kind, i)));
+  function randomX() {
+    return round.x + random(-SIDE, SIDE);
+  }
+
+  function settle(kind, item, move) {
+    const room = 6.5 + (kind.radius ?? 0) * item.s;
+    const front = kind.material ? room : 24;
+    do move();
+    while (round.houses.some((h) => item.d - h.d < room && h.d - item.d < front
+      && Math.abs(item.x - h.x - 1.35 * models.HOUSE_SIZE) < room));
+  }
 
   function recycleScenery() {
     for (const kind of scenery) {
-      kind.items.forEach((item, i) => {
-        if (item.d - round.dist > -BEHIND) return;
-        item.d += BEHIND + AHEAD;
-        item.x = kind.x();
-        placeItem(kind, i);
-      });
+      for (const item of kind.items) {
+        if (item.d - round.dist < -BEHIND) {
+          item.d += BEHIND + AHEAD;
+          settle(kind, item, () => { item.x = randomX(); });
+        } else if (Math.abs(item.x - round.x) > SIDE) {
+          item.x += item.x < round.x ? 2 * SIDE : -2 * SIDE;
+          settle(kind, item, () => { item.d = randomD(); });
+        }
+      }
+    }
+  }
+
+  const frustum = new T.Frustum();
+  const viewMatrix = new T.Matrix4();
+  // The radius also covers the bend of the ground, which the frustum does not know.
+  const reach = new T.Sphere(new T.Vector3(), 16);
+  const HOUSE_RADIUS = 8;
+  // While the camera looks back, a house in full fog still shows as a silhouette in front of the hills.
+  function hideFoggedHouses() {
+    const behindSleigh = cameraMix > 0.99;
+    for (const [h, view] of views) {
+      reach.center.set(h.x + 1.35 * models.HOUSE_SIZE, 5, round.dist - h.d).applyMatrix4(camera.matrixWorldInverse);
+      view.group.visible = !behindSleigh || -reach.center.z - HOUSE_RADIUS < scene.fog.far;
+    }
+  }
+
+  function drawScenery() {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const kind of scenery) {
+      let count = 0;
+      for (const item of kind.items) {
+        reach.center.set(item.x, kind.y, round.dist - item.d);
+        if (!frustum.intersectsSphere(reach)) continue;
+        put(kind.mesh, count++, item.x, kind.y, -item.d, [item.s, item.s * (kind.flat ?? 1), item.s], item.turn);
+      }
+      for (const mesh of kind.mesh.children) mesh.count = count;
+      kind.mesh.matrices.needsUpdate = true;
     }
   }
 
@@ -236,13 +272,13 @@ function run() {
   sleigh.group.scale.setScalar(0.9);
   scene.add(sleigh.group, sleigh.deer.glow);
 
-  const FLAKES = 700;
+  const FLAKES = 1400;
   const flakes = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({
     map: glowTexture, size: 0.5, transparent: true, depthWrite: false, opacity: 0.95,
   }));
   flakes.frustumCulled = false;
   const flakeSpots = new Float32Array(FLAKES * 3);
-  for (let i = 0; i < FLAKES; i++) flakeSpots.set([random(-40, 40), random(0, 34), random(-65, 20)], i * 3);
+  for (let i = 0; i < FLAKES; i++) flakeSpots.set([random(-FLAKE_SIDE, FLAKE_SIDE), random(0, 34), random(-65, 20)], i * 3);
   flakes.geometry.setAttribute('position', new T.BufferAttribute(flakeSpots, 3));
   scene.add(flakes);
 
@@ -338,15 +374,7 @@ function run() {
     }
   }
 
-  function clearRound() {
-    for (const view of views.values()) land.remove(view.group);
-    views = new Map();
-    for (const mesh of flying.values()) scene.remove(mesh);
-    flying.clear();
-  }
-
   function newRound() {
-    clearRound();
     const theme = THEMES[roundNumber % THEMES.length];
     for (const key of Object.keys(wantedColours)) wantedColours[key].set(theme[key]);
     wantedStars = theme.stars;
@@ -354,8 +382,7 @@ function run() {
     scenery[1].mesh.setGeometry(models.pine(theme.tree, false));
     moon.geometry.dispose();
     moon.geometry = models.moon(theme.moon);
-    round = createRound({ dist: round.dist, x: round.x });
-    placeAll();
+    round = createRound({ dist: round.dist, x: round.x, cells: round.cells });
     refill = 0;
     showProgress();
   }
@@ -625,8 +652,8 @@ function run() {
   function animateHouses(dt) {
     land.position.z = round.dist;
     travelled.value = round.dist;
-    let added = false;
-    const next = round.houses.find((h) => !h.done && h.d - round.dist >= DROP_NEAR);
+    ground.position.x = round.x;
+    const marking = (state === 'play' || state === 'paused') && round.dropped < PRESENTS;
     for (const h of round.houses) {
       if (views.has(h)) continue;
       const view = models.house(Math.floor(Math.random() * 4));
@@ -635,19 +662,19 @@ function run() {
       view.lit = false;
       land.add(view.group);
       views.set(h, view);
-      added = true;
     }
-    if (added) placeAll();
     for (const [h, view] of views) {
       if (!round.houses.includes(h)) {
         land.remove(view.group);
         views.delete(h);
         continue;
       }
-      view.arrow.visible = h === next && state !== 'party' && state !== 'start' && round.dropped < PRESENTS;
+      const ahead = h.d - round.dist;
+      const grow = clamp(Math.min((ARROW_AHEAD - ahead) / 10, (ARROW_SIDE - Math.abs(h.x - round.x)) / 5), 0, 1);
+      view.arrow.visible = marking && isOpen(round, h) && grow > 0;
       const near = h === round.target;
       view.arrow.position.y = models.CHIMNEY_TOP + 0.9 + Math.abs(Math.sin(clock * (near ? 6 : 3.5))) * 0.7;
-      view.arrow.scale.setScalar(Math.max(near ? 1.3 : 1, (h.d - round.dist) / 50));
+      view.arrow.scale.setScalar(near ? 1.5 : grow * Math.max(0.8, ahead / 70));
       view.arrow.rotation.y = clock * 2;
       view.asleep.visible = !view.lit;
       view.awake.visible = view.lit;
@@ -675,15 +702,16 @@ function run() {
     }
   }
 
-  function animateWeather(dt) {
+  function animateWeather(dt, slid) {
     const blend = 1 - Math.exp(-dt * 2);
     for (const key of Object.keys(colours)) colours[key].lerp(wantedColours[key], blend);
     nightStars.material.opacity += (wantedStars - nightStars.material.opacity) * blend;
-    const sideways = Math.sin(clock * 0.7) * 0.8 * dt;
+    const sideways = Math.sin(clock * 0.7) * 0.8 * dt - slid;
     for (let i = 0; i < FLAKES * 3; i += 3) {
       flakeSpots[i] += sideways;
       flakeSpots[i + 1] -= 2.2 * dt;
       flakeSpots[i + 2] += SPEED * 0.8 * dt;
+      if (Math.abs(flakeSpots[i]) > FLAKE_SIDE) flakeSpots[i] -= Math.sign(flakeSpots[i]) * 2 * FLAKE_SIDE;
       if (flakeSpots[i + 1] < 0) flakeSpots[i + 1] += 34;
       if (flakeSpots[i + 2] > 20) flakeSpots[i + 2] -= 85;
     }
@@ -709,7 +737,7 @@ function run() {
 
   function update(dt) {
     clock += dt;
-    let steer = clamp(-round.x * 0.3, -0.5, 0.5);
+    let steer = 0;
     if (state === 'play') {
       playTime += dt;
       if (handheld) body.dataset.steer = tiltWorks && !tiltDenied ? 'tilt' : tiltDenied || playTime > 1.2 ? 'touch' : 'tilt';
@@ -718,6 +746,7 @@ function run() {
       for (const side of touches.values()) manual += side;
       steer = held.size || touches.size ? clamp(manual, -1, 1) : tiltSteer;
     }
+    const fromX = round.x;
     step(round, steer, dt);
     animateFlights();
     for (const event of round.events.splice(0)) if (state === 'play') handle(event);
@@ -738,7 +767,7 @@ function run() {
     recycleScenery();
     animateHouses(dt);
     animateSleigh(dt);
-    animateWeather(dt);
+    animateWeather(dt, round.x - fromX);
     confetti.update(dt);
     hearts.update(dt);
   }
@@ -751,10 +780,11 @@ function run() {
     if (!fitScreen()) return;
     if (state !== 'paused') update(dt);
     moveCamera(dt);
+    drawScenery();
+    hideFoggedHouses();
     renderer.render(scene, camera);
   }
 
-  placeAll();
   showProgress();
   showMute();
   showFullscreen();
