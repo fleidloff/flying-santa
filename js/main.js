@@ -44,13 +44,14 @@ try {
 if (renderer) run();
 
 function run() {
-  const FLY_HEIGHT = 8;
+  // The runners stay above the target arrow and the smoke of a bouncing house.
+  const FLY_HEIGHT = 13;
   const CHIMNEY_TOP = models.CHIMNEY_TOP * models.HOUSE_SIZE;
-  // From this height the house stands above Rudolph on the screen from DROP_FAR until the present lands.
-  const CAMERA_UP = 28;
-  const CAMERA_BACK = 23;
-  const UPRIGHT = { pitch: 0.68, fov: 60 };
-  const WIDE = { pitch: 0.58, fov: 46 };
+  // From here the chimney shows below the sleigh on the screen when a present lands, and above the drop button.
+  const CAMERA_UP = 24;
+  const CAMERA_BACK = 30;
+  const UPRIGHT = { pitch: 0.82, fov: 60 };
+  const WIDE = { pitch: 0.75, fov: 46 };
   const BEHIND = 150;
   const AHEAD = 150;
   const SIDE = 200;
@@ -428,8 +429,9 @@ function run() {
     if (!flight) return;
     const index = PRESENTS - round.dropped;
     const mesh = models.gift(index);
-    sleigh.gifts[index].getWorldPosition(mesh.position);
-    flight.from = mesh.position.clone();
+    // Below the tail, so the present never falls through the sleigh.
+    flight.from = new T.Vector3(round.x, FLY_HEIGHT - 0.6, 3);
+    mesh.position.copy(flight.from);
     scene.add(mesh);
     flying.set(flight, mesh);
     sound.play.drop();
@@ -673,28 +675,25 @@ function run() {
       const grow = clamp(Math.min((ARROW_AHEAD - ahead) / 10, (ARROW_SIDE - Math.abs(h.x - round.x)) / 5), 0, 1);
       view.arrow.visible = marking && isOpen(round, h) && grow > 0;
       const near = h === round.target;
-      view.arrow.position.y = models.CHIMNEY_TOP + 0.9 + Math.abs(Math.sin(clock * (near ? 6 : 3.5))) * 0.7;
-      view.arrow.scale.setScalar(near ? 1.5 : grow * Math.max(0.8, ahead / 70));
+      view.arrow.position.y = models.CHIMNEY_TOP + 0.3 + Math.abs(Math.sin(clock * (near ? 6 : 3.5))) * 0.5;
+      view.arrow.scale.setScalar(near ? 1.2 : grow * Math.max(0.8, ahead / 70));
       view.arrow.rotation.y = clock * 2;
       view.asleep.visible = !view.lit;
       view.awake.visible = view.lit;
       view.happy = Math.max(0, view.happy - dt);
-      const bounce = Math.sin(view.happy * 14) * view.happy * 0.16;
+      // The sleigh can hide the arrow of the target, so the whole house moves too.
+      const bounce = near && !calmQuery.matches ? Math.sin(clock * 12) * 0.04 : Math.sin(view.happy * 14) * view.happy * 0.16;
       view.group.scale.set(1 - bounce * 0.6, 1 + bounce, 1 - bounce * 0.6).multiplyScalar(models.HOUSE_SIZE);
     }
   }
 
+  const chimney = new T.Vector3();
   function animateFlights() {
     for (const [flight, mesh] of flying) {
       const { t, from, house } = flight;
-      const z = round.dist - house.d;
-      mesh.position.set(
-        T.MathUtils.lerp(from.x, house.x, t),
-        T.MathUtils.lerp(from.y, CHIMNEY_TOP, t) + Math.sin(t * Math.PI) * 3,
-        T.MathUtils.lerp(from.z, z, t),
-      );
-      mesh.rotation.set(t * 5, t * 7, 0);
-      mesh.scale.setScalar(1.25 - 0.35 * t);
+      mesh.position.lerpVectors(from, chimney.set(house.x, CHIMNEY_TOP, round.dist - house.d), t * t);
+      mesh.rotation.set(t * 1.5, t * 3, 0);
+      mesh.scale.setScalar(Math.min(1, 0.3 + t * 7) * (1.9 - 0.8 * t));
       if (t >= 1) {
         scene.remove(mesh);
         flying.delete(flight);

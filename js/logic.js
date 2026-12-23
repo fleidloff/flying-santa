@@ -1,9 +1,12 @@
 export const PRESENTS = 10;
 export const SPEED = 8;
 export const STEER_SPEED = 9;
-export const DROP_FAR = 54;
-export const DROP_NEAR = 34;
-export const DROP_SIDE = 5;
+// The drop window around the chimney, in metres. The present keeps the speed of the sleigh,
+// so the window reaches farther ahead of the chimney than behind it.
+export const DROP_AHEAD = 13;
+export const DROP_BEHIND = 3;
+export const DROP_SIDE = 7;
+export const FALL_TIME = 1;
 // The camera needs this distance to swing behind the sleigh at the start of a round.
 export const LEAD_IN = 24;
 
@@ -92,11 +95,11 @@ function spawn(round) {
 
 export function canDrop(house, x, dist) {
   const ahead = house.d - dist;
-  return !house.done && ahead >= DROP_NEAR && ahead <= DROP_FAR && Math.abs(house.x - x) <= DROP_SIDE;
+  return !house.done && ahead >= -DROP_BEHIND && ahead <= DROP_AHEAD && Math.abs(house.x - x) <= DROP_SIDE;
 }
 
 export const isOpen = (round, house) =>
-  !house.done && house.d >= Math.max(round.dist, round.dropFrom) + DROP_NEAR;
+  !house.done && house.d >= Math.max(round.dist, round.dropFrom) - DROP_BEHIND;
 
 export function findTarget({ houses, x, dist }) {
   return houses.filter((h) => canDrop(h, x, dist))
@@ -109,7 +112,7 @@ export function drop(round) {
   house.done = true;
   round.target = null;
   round.dropped++;
-  const flight = { house, t: 0, time: 0.4 + (house.d - round.dist) * 0.006 };
+  const flight = { house, t: 0 };
   round.flights.push(flight);
   return flight;
 }
@@ -122,7 +125,7 @@ export function step(round, wantedSteer, dt) {
   spawn(round);
 
   for (const flight of round.flights) {
-    flight.t = Math.min(1, flight.t + dt / flight.time);
+    flight.t = Math.min(1, flight.t + dt / FALL_TIME);
     if (flight.t === 1) {
       round.delivered++;
       round.events.push({ type: 'delivered', house: flight.house });

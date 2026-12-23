@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PRESENTS, DROP_FAR, DROP_NEAR, DROP_SIDE, LEAD_IN, TILT_DEAD, TILT_FULL,
+  PRESENTS, SPEED, DROP_AHEAD, DROP_BEHIND, DROP_SIDE, FALL_TIME, LEAD_IN, TILT_DEAD, TILT_FULL,
   canDrop, createRound, createTilt, drop, findTarget, isOpen, step, tiltDegrees,
 } from '../js/logic.js';
 
@@ -75,6 +75,11 @@ test('tilt has a neutral position, a dead zone, a limit and settles after rotati
 
 const HOUSE_WIDTH = 7.9;
 const HOUSE_DEPTH = 6.8;
+// The chimney is not in the middle: the house reaches this far to its right.
+const HOUSE_RIGHT = 5.8;
+const SLEIGH_NOSE = 7;
+// The camera shows a chimney until it is this far behind the sleigh.
+const PICTURE_BEHIND = 13;
 const STARTS = [0, 13.7, -5000.3, 5000.3];
 
 function slide(round, steer, seconds, check = () => {}) {
@@ -86,11 +91,11 @@ function slide(round, steer, seconds, check = () => {}) {
 
 test('a drop anywhere in the window scores exactly once with any steering', () => {
   for (const x of STARTS) {
-    for (let ahead = DROP_NEAR; ahead <= DROP_FAR; ahead += 1) {
+    for (let ahead = -DROP_BEHIND; ahead <= DROP_AHEAD; ahead += 1) {
       for (let side = -DROP_SIDE; side <= DROP_SIDE; side += 0.5) {
         for (const steer of [-1, 0, 1]) {
           const round = createRound({ x, random: seeded(1) });
-          const house = round.houses.find((h) => h.d > DROP_FAR + LEAD_IN && Math.abs(h.x - x) < 30);
+          const house = round.houses.find((h) => h.d > DROP_AHEAD + LEAD_IN && Math.abs(h.x - x) < 30);
           round.dist = house.d - ahead;
           round.x = house.x + side * (1 - 1e-9);
           round.target = findTarget(round);
@@ -104,7 +109,7 @@ test('a drop anywhere in the window scores exactly once with any steering', () =
           dropAgain();
           while (round.flights.includes(flight)) {
             step(round, steer, 1 / 60);
-            assert.ok(house.d - round.dist > 29);
+            assert.ok(house.d - round.dist > -PICTURE_BEHIND);
             dropAgain();
           }
           slide(round, -steer, 1, dropAgain);
@@ -115,23 +120,42 @@ test('a drop anywhere in the window scores exactly once with any steering', () =
   }
 });
 
-test('a present scores from five metres beside the chimney, not from farther away', () => {
-  assert.equal(DROP_SIDE, 5);
-  const house = { d: 40, x: 0, done: false };
-  for (const side of [-1, 1]) {
-    assert.ok(canDrop(house, side * 5, 0));
-    assert.ok(!canDrop(house, side * 5.01, 0));
+test('the drop window is larger than the house, but the sleigh is still above it', () => {
+  const house = { d: 0, x: 0, done: false };
+  const can = (ahead, side) => canDrop(house, side, -ahead);
+  for (const side of [-DROP_SIDE, 0, DROP_SIDE]) {
+    assert.ok(can(DROP_AHEAD, side) && can(-DROP_BEHIND, side));
+    assert.ok(!can(DROP_AHEAD + 0.01, side) && !can(-DROP_BEHIND - 0.01, side));
   }
+  for (const side of [-1, 1]) assert.ok(!can(0, side * (DROP_SIDE + 0.01)));
+  assert.ok(DROP_SIDE >= HOUSE_RIGHT + 1);
+  assert.ok((DROP_AHEAD + DROP_BEHIND) / SPEED >= 2);
+  assert.ok(DROP_AHEAD - SLEIGH_NOSE - HOUSE_DEPTH / 2 < 3);
+  assert.ok(DROP_BEHIND < HOUSE_DEPTH / 2);
+});
+
+test('a present needs the fall time to land and never falls without a target', () => {
+  const house = { d: 0, x: 0, done: false };
+  const round = createRound({ random: seeded(1) });
+  assert.equal(drop(round), null);
+  assert.equal(round.dropped, 0);
+  round.target = house;
+  const flight = drop(round);
+  slide(round, 0, FALL_TIME / 2);
+  assert.ok(Math.abs(flight.t - 0.5) < 0.05);
+  assert.equal(round.delivered, 0);
+  slide(round, 0, FALL_TIME / 2 + 0.1);
+  assert.equal(round.delivered, 1);
 });
 
 test('a house is open at the start of a round only if it can still get a present', () => {
   assert.equal(LEAD_IN, 24);
   for (let dist = 0; dist < 100; dist += 1) {
     const start = createRound({ dist, random: seeded(5) });
-    for (const house of start.houses.filter((h) => h.d >= dist + DROP_NEAR)) {
+    for (const house of start.houses.filter((h) => h.d >= dist - DROP_BEHIND)) {
       const round = createRound({ dist, x: house.x, random: seeded(5), cells: start.cells });
       const open = isOpen(round, house);
-      round.dist = Math.max(round.dropFrom, house.d - DROP_FAR);
+      round.dist = Math.max(round.dropFrom, house.d - DROP_AHEAD);
       step(round, 0, 0);
       assert.equal(round.target === house, open);
     }
@@ -154,7 +178,7 @@ test('no house is a target until the camera is behind the sleigh, in every round
 });
 
 test('the closest of two houses is the target', () => {
-  const [far, close] = [{ d: 40, x: -4, done: false }, { d: 50, x: 3, done: false }];
+  const [far, close] = [{ d: 2, x: -4, done: false }, { d: 12, x: 3, done: false }];
   assert.equal(findTarget({ houses: [far, close], x: 0, dist: 0 }), close);
   assert.equal(findTarget({ houses: [close, far], x: 0, dist: 0 }), close);
   close.done = true;
@@ -167,15 +191,15 @@ test('every row has a house in reach from any x, also after a long slide and a l
       for (const before of [-1, 0, 1]) {
         const round = createRound({ x, random: seeded(seed) });
         slide(round, before, 10 + (seed % 7));
-        let row = Math.min(...round.houses.filter((h) => h.d - round.dist > DROP_FAR + 30).map((h) => h.row));
+        let row = Math.min(...round.houses.filter((h) => h.d - round.dist > DROP_AHEAD + 30).map((h) => h.row));
         for (let n = 0; n < 6; n++, row++) {
           const inRow = () => round.houses.filter((h) => h.row === row);
           const nearest = () => inRow().sort((a, b) => Math.abs(a.x - round.x) - Math.abs(b.x - round.x))[0];
           // Steer away until every house of the row before is out of the drop window.
-          while (round.houses.some((h) => h.row === row - 1 && h.d - round.dist >= DROP_NEAR)) step(round, before, 1 / 30);
+          while (round.houses.some((h) => h.row === row - 1 && h.d - round.dist >= -DROP_BEHIND)) step(round, before, 1 / 30);
           const house = nearest();
           let window = 0;
-          while (house.d - round.dist >= DROP_NEAR) {
+          while (house.d - round.dist >= -DROP_BEHIND) {
             step(round, house.x - round.x, 1 / 30);
             if (round.target === house) window += 1 / 30;
           }
@@ -236,7 +260,7 @@ test('a round ends after ten presents far from the start, and the next one can b
       for (let n = 0; n < 2; n++) {
         for (let i = 0; i < 60 * 100; i++) {
           const next = round.houses
-            .filter((h) => !h.done && h.d - round.dist >= DROP_NEAR && h.d - round.dist < 110)
+            .filter((h) => !h.done && h.d - round.dist >= -DROP_BEHIND && h.d - round.dist < 110)
             .sort((a, b) => Math.abs(a.x - round.x) - Math.abs(b.x - round.x))[0];
           step(round, i % 700 === 0 ? NaN : next ? next.x - round.x : side, 1 / 60);
           drop(round);
